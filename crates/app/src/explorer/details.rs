@@ -130,12 +130,18 @@ impl Explorer {
 
     /// `col`'s width here: the folder's own (#732), or the app-wide one.
     pub(super) fn col_width(&self, col: Col) -> Pixels {
+        if self.search.mode {
+            return crate::prefs::width(col);
+        }
         self.folder_columns()
             .map_or_else(|| crate::prefs::width(col), |own| own.width(col))
     }
 
     /// The width the user gave `col` here (`None`: its default).
     pub(super) fn col_user_width(&self, col: Col) -> Option<Pixels> {
+        if self.search.mode {
+            return crate::prefs::user_width(col);
+        }
         self.folder_columns()
             .map_or_else(|| crate::prefs::user_width(col), |own| own.user_width(col))
     }
@@ -563,7 +569,7 @@ impl Explorer {
     /// Sizes `col` (`None`: its default) while it is dragged or fitted: the folder's own column
     /// while it remembers its view (#732), otherwise the app-wide one every window draws.
     fn size_column(&mut self, col: Col, width: Option<Pixels>, cx: &mut Context<Self>) {
-        if let Some(columns) = self.own_columns_mut() {
+        if !self.search.mode && let Some(columns) = self.own_columns_mut() {
             columns.set_width(col, width);
             cx.notify();
         } else {
@@ -579,7 +585,7 @@ impl Explorer {
             return;
         }
         // The folder has columns of its own only while it remembers its view (`size_column`).
-        if self.folder_columns().is_some() {
+        if !self.search.mode && self.folder_columns().is_some() {
             log::info!("column widths for the folder shown");
             self.remember_columns(cx);
             return;
@@ -650,10 +656,15 @@ impl Explorer {
         }
         // The header: its label (semibold, as the primary sort key draws it) with room for the
         // sort arrow and the key's place.
-        let mut header = measure(&col.label(), theme::fs_12(), theme::FW_STRONG)
+        let label = if col == Col::Location && self.search.mode && self.shows_shelf() {
+            t!("recycle.col_from")
+        } else {
+            col.label()
+        };
+        let mut header = measure(&label, theme::fs_12(), theme::FW_STRONG)
             + (theme::s_4() + theme::icon_sm()) * 2.;
         if col == Col::Name {
-            header += self.name_lead(self.tree_active().then_some(0));
+            header += self.name_lead((!self.search.mode && self.tree_active()).then_some(0));
         }
         // A little air so subpixel rounding never truncates the widest text.
         let widest = widths.into_iter().fold(header, Ord::max);

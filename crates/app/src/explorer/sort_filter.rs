@@ -243,6 +243,8 @@ impl Explorer {
         let (generation, version) = (model.generation, model.version);
         if only_sizes && model.entries.len() <= INLINE_SORT_MAX {
             // Small lists sort inline (under 1 ms) so a refresh doesn't briefly show name order.
+            self.resort.inflight = None;
+            self.resort.task = None;
             let sorted = sort_entries(&model.entries, spec, &extras);
             self.apply_sorted(sorted, spec, revs, cx);
             return;
@@ -516,7 +518,7 @@ impl Explorer {
     /// Clears the filter text and leaves search mode. The shelf's list stays, whole again.
     pub(super) fn reset_filter(&mut self, cx: &mut Context<Self>) {
         let typed = !self.query.is_empty();
-        if typed {
+        if typed || !self.filter_input.read(cx).text().is_empty() {
             self.filter_input
                 .update(cx, |input, cx| input.set_text("", cx));
         }

@@ -346,13 +346,16 @@ impl Explorer {
                     }
                     // Full content replaced: drop selections that no longer exist (nested tree
                     // rows included, so the whole list).
-                    if let Some(view) = self.view() {
+                    if let Some(entries) = self
+                        .tree_view()
+                        .or_else(|| self.model.as_ref().map(|m| Arc::clone(&m.entries)))
+                    {
                         // A selection that came with the navigation may name entries in another
                         // case (#7): take their spelling before dropping what isn't there.
                         if self.scroll_to_cursor.is_some() {
-                            self.selection.adopt_case(&view);
+                            self.selection.adopt_case(&entries);
                         }
-                        self.selection.retain_existing(&view);
+                        self.selection.retain_existing(&entries);
                     }
                 }
                 if outcome == DeltaOutcome::NeedsRescan {
@@ -422,7 +425,7 @@ impl Explorer {
             return;
         };
         if model.delta_too_big(&delta) {
-            self.merge_in_background(generation, delta, cx);
+            self.merge_in_background(generation, delta, back, cx);
             return;
         }
         let removed = delta.removed.clone();
@@ -516,6 +519,7 @@ impl Explorer {
         &mut self,
         generation: Gen,
         delta: arke_core::Delta,
+        back: Option<Arc<str>>,
         cx: &mut Context<Self>,
     ) {
         let Some(model) = self.model.as_ref().filter(|m| m.generation == generation) else {
@@ -530,7 +534,7 @@ impl Explorer {
                 .spawn(async move { arke_core::model::merged(&entries, &delta, spec) })
                 .await;
             let _ = this.update(cx, |this, cx| {
-                this.finish_merge(generation, version, merged, &removed, cx);
+                this.finish_merge(generation, version, merged, &removed, back, cx);
             });
         });
         self.delta_merge = Some(DeltaMerge {
@@ -546,6 +550,7 @@ impl Explorer {
         version: u64,
         merged: Vec<Entry>,
         removed: &[Arc<str>],
+        back: Option<Arc<str>>,
         cx: &mut Context<Self>,
     ) {
         let Some(merge) = self.delta_merge.take_if(|m| m.generation == generation) else {
@@ -557,11 +562,14 @@ impl Explorer {
         };
         // The list changed meanwhile (a re-sort finished): list it again, as before.
         if !model.replace_merged(version, merged) {
+            self.announce_rescan(cx);
             self.reload(cx);
             return;
         }
+        self.note_vanished_selection(removed);
         self.selection.remove_names(removed);
         self.after_content_change(cx);
+        self.reselect_returned(back);
         self.restore_scroll_anchor(anchor);
         for delta in merge.backlog {
             self.apply_folder_delta(generation, delta, cx);
