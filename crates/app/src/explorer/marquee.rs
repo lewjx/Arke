@@ -189,7 +189,15 @@ impl Explorer {
             return None;
         }
         Some(if event.modifiers.control {
-            self.selection.names().cloned().collect()
+            if self.search.mode {
+                if self.search_pick.picked {
+                    self.search_pick.selection.names().cloned().collect()
+                } else {
+                    Vec::new()
+                }
+            } else {
+                self.selection.names().cloned().collect()
+            }
         } else {
             Vec::new()
         })
@@ -287,8 +295,8 @@ impl Explorer {
             if x < start + width {
                 let text = self.cell_text_width(col, entry, &text_w).min(width);
                 let at = x - start;
-                // Size is aligned right, the others left.
-                return if col == Col::Size {
+                // Size, Bitrate, Packed, and Ratio are aligned right, the others left.
+                return if matches!(col, Col::Size | Col::Bitrate | Col::Packed | Col::Ratio) {
                     at < width - text
                 } else {
                     at >= text
@@ -412,6 +420,8 @@ impl Explorer {
             self.cursor = Some(last);
             self.selection
                 .set_cursor_name(view.get(last).map(|e| Arc::clone(&e.name)));
+        } else {
+            self.cursor = self.selection.cursor_index(&view, self.cursor);
         }
     }
 
@@ -439,10 +449,10 @@ impl Explorer {
         // Grouped grid works per cell: find the cell rows that overlap the box.
         if let Some(groups) = self.grid_groups() {
             let slot_h = self.laid_out_item_height(super::groups::slot_height(tile.h));
-            let slot = |y: Pixels| ((y - top) / slot_h).floor().max(0.);
-            let (s0, s1) = (slot(y0) as usize, slot(y1) as usize);
-            if c1 >= c0 {
-                let (c0, c1) = (c0 as usize, c1 as usize);
+            let slot = |y: Pixels| ((y - top) / slot_h).floor();
+            let (s0, s1) = (slot(y0).max(0.), slot(y1));
+            if c1 >= c0 && s1 >= s0 {
+                let (c0, c1, s0, s1) = (c0 as usize, c1 as usize, s0 as usize, s1 as usize);
                 for range in groups.rows_in_slots(s0, s1) {
                     hits.extend(
                         (range.start + c0..=range.start + c1).filter(|ix| range.contains(ix)),

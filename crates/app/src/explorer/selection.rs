@@ -360,15 +360,16 @@ impl Explorer {
                 _ => {}
             }
         }
+        let last = self.list_len().saturating_sub(1);
         match step {
             Step::Prev => cur.map_or(0, |i| i.saturating_sub(stride)),
-            Step::Next => cur.map_or(0, |i| (i + stride).min(self.list_len().saturating_sub(1))),
+            Step::Next => cur.map_or(0, |i| i.saturating_add(stride).min(last)),
             Step::Left => cur.map_or(0, |i| i.saturating_sub(1)),
-            Step::Right => cur.map_or(0, |i| i + 1),
+            Step::Right => cur.map_or(0, |i| i.saturating_add(1).min(last)),
             Step::PageUp => cur.map_or(0, |i| i.saturating_sub(page)),
-            Step::PageDown => cur.map_or(0, |i| i + page),
+            Step::PageDown => cur.map_or(0, |i| i.saturating_add(page).min(last)),
             Step::First => 0,
-            Step::Last => self.list_len().saturating_sub(1),
+            Step::Last => last,
         }
     }
 
@@ -469,6 +470,9 @@ impl Explorer {
         w: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        if self.search_extend_move(Step::PageUp, w, cx) {
+            return;
+        }
         self.extend_index(self.target(Step::PageUp, w), cx);
     }
     pub(super) fn extend_page_down(
@@ -477,12 +481,21 @@ impl Explorer {
         w: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        if self.search_extend_move(Step::PageDown, w, cx) {
+            return;
+        }
         self.extend_index(self.target(Step::PageDown, w), cx);
     }
     pub(super) fn extend_first(&mut self, _: &ExtendFirst, w: &mut Window, cx: &mut Context<Self>) {
+        if self.search_extend_move(Step::First, w, cx) {
+            return;
+        }
         self.extend_index(self.target(Step::First, w), cx);
     }
     pub(super) fn extend_last(&mut self, _: &ExtendLast, w: &mut Window, cx: &mut Context<Self>) {
+        if self.search_extend_move(Step::Last, w, cx) {
+            return;
+        }
         self.extend_index(self.target(Step::Last, w), cx);
     }
 
@@ -723,7 +736,11 @@ impl Explorer {
             });
             return;
         }
-        let files: Vec<PathBuf> = targets.into_iter().map(|(path, _)| path).collect();
+        let files: Vec<PathBuf> = targets
+            .into_iter()
+            .filter(|(_, is_dir)| !is_dir)
+            .map(|(path, _)| path)
+            .collect();
         self.open_archives_in(&files, EnterIn::Tab { activate: true });
     }
 
@@ -913,7 +930,9 @@ impl Explorer {
         let (packed, paths): (Vec<_>, Vec<_>) = paths
             .into_iter()
             .partition(|path| arke_core::archive_path::in_archive(path));
-        self.open_packed(packed, cx);
+        if !packed.is_empty() {
+            self.open_packed(packed, cx);
+        }
         let (shortcuts, files): (Vec<_>, Vec<_>) =
             paths.into_iter().partition(|p| is_shortcut_file(p));
         for path in shortcuts {

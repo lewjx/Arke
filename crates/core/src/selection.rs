@@ -107,8 +107,13 @@ impl Selection {
     /// Selects several names (e.g. pasted items), cursor on the first.
     pub fn select_names(&mut self, names: impl IntoIterator<Item = Arc<str>>) {
         self.names.clear();
-        self.names.extend(names);
-        let first = self.names.iter().next().cloned();
+        let mut first = None;
+        for name in names {
+            if first.is_none() {
+                first = Some(Arc::clone(&name));
+            }
+            self.names.insert(name);
+        }
         self.anchor.clone_from(&first);
         self.cursor = first;
         self.bump_revision();
@@ -118,6 +123,9 @@ impl Selection {
     /// spelling. Windows names ignore case, and a name taken from a typed path or one another
     /// program passed may not match the folder's (#7). Returns whether anything changed.
     pub fn adopt_case(&mut self, entries: &[Entry]) -> bool {
+        if self.names.is_empty() && self.cursor.is_none() && self.anchor.is_none() {
+            return false;
+        }
         let respell = |name: &Arc<str>| -> Option<Arc<str>> {
             if entries.iter().any(|e| e.name == *name) {
                 return None;
@@ -212,20 +220,23 @@ impl Selection {
     /// the existing selection is kept. If the anchor is gone, `ix` becomes the anchor.
     pub fn extend_to(&mut self, entries: &[Entry], ix: usize, additive: bool) {
         let Some(entry) = entries.get(ix) else { return };
-        let anchor_ix = self
+        let anchor_ix = match self
             .anchor
             .as_deref()
             .and_then(|a| position(entries, a, None))
-            .unwrap_or(ix);
+        {
+            Some(a_ix) => a_ix,
+            None => {
+                self.anchor = Some(Arc::clone(&entry.name));
+                ix
+            }
+        };
         if !additive {
             self.names.clear();
         }
         let (lo, hi) = (anchor_ix.min(ix), anchor_ix.max(ix));
         self.names
             .extend(entries[lo..=hi].iter().map(|e| Arc::clone(&e.name)));
-        if self.anchor.is_none() {
-            self.anchor = Some(Arc::clone(&entry.name));
-        }
         self.cursor = Some(Arc::clone(&entry.name));
         self.bump_revision();
     }
@@ -481,5 +492,23 @@ mod tests {
         let mut fresh = Selection::default();
         fresh.extend_to(&list, 2, false);
         assert_eq!(selected(&fresh, &list), ["c"]);
+    }
+
+    #[test]
+    fn select_names_puts_cursor_on_first_item() {
+        let mut sel = Selection::default();
+        sel.select_names(["first".into(), "second".into(), "third".into()]);
+        assert_eq!(sel.cursor(), Some("first"));
+    }
+
+    #[test]
+    fn extend_to_resets_stale_anchor_when_removed() {
+        let list = entries(&["a", "b", "c", "d"]);
+        let mut sel = Selection::default();
+        sel.select_only(&list, 0);
+        let list = entries(&["b", "c", "d"]);
+        sel.extend_to(&list, 0, false);
+        sel.extend_to(&list, 2, false);
+        assert_eq!(selected(&sel, &list), ["b", "c", "d"]);
     }
 }
