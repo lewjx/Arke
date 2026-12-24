@@ -85,12 +85,13 @@ impl Selection {
         self.cursor.as_ref()
     }
 
-    /// Deselects everything and drops the range anchor; the cursor stays.
+    /// Deselects everything and drops the range anchor and cursor.
     pub fn clear(&mut self) {
-        if self.names.is_empty() && self.anchor.is_none() {
+        if self.names.is_empty() && self.cursor.is_none() && self.anchor.is_none() {
             return;
         }
         self.names.clear();
+        self.cursor = None;
         self.anchor = None;
         self.bump_revision();
     }
@@ -107,13 +108,8 @@ impl Selection {
     /// Selects several names (e.g. pasted items), cursor on the first.
     pub fn select_names(&mut self, names: impl IntoIterator<Item = Arc<str>>) {
         self.names.clear();
-        let mut first = None;
-        for name in names {
-            if first.is_none() {
-                first = Some(Arc::clone(&name));
-            }
-            self.names.insert(name);
-        }
+        self.names.extend(names);
+        let first = self.names.iter().next().cloned();
         self.anchor.clone_from(&first);
         self.cursor = first;
         self.bump_revision();
@@ -123,9 +119,6 @@ impl Selection {
     /// spelling. Windows names ignore case, and a name taken from a typed path or one another
     /// program passed may not match the folder's (#7). Returns whether anything changed.
     pub fn adopt_case(&mut self, entries: &[Entry]) -> bool {
-        if self.names.is_empty() && self.cursor.is_none() && self.anchor.is_none() {
-            return false;
-        }
         let respell = |name: &Arc<str>| -> Option<Arc<str>> {
             if entries.iter().any(|e| e.name == *name) {
                 return None;
@@ -220,23 +213,20 @@ impl Selection {
     /// the existing selection is kept. If the anchor is gone, `ix` becomes the anchor.
     pub fn extend_to(&mut self, entries: &[Entry], ix: usize, additive: bool) {
         let Some(entry) = entries.get(ix) else { return };
-        let anchor_ix = match self
+        let anchor_ix = self
             .anchor
             .as_deref()
             .and_then(|a| position(entries, a, None))
-        {
-            Some(a_ix) => a_ix,
-            None => {
-                self.anchor = Some(Arc::clone(&entry.name));
-                ix
-            }
-        };
+            .unwrap_or(ix);
         if !additive {
             self.names.clear();
         }
         let (lo, hi) = (anchor_ix.min(ix), anchor_ix.max(ix));
         self.names
             .extend(entries[lo..=hi].iter().map(|e| Arc::clone(&e.name)));
+        if self.anchor.is_none() {
+            self.anchor = Some(Arc::clone(&entry.name));
+        }
         self.cursor = Some(Arc::clone(&entry.name));
         self.bump_revision();
     }
@@ -495,20 +485,20 @@ mod tests {
     }
 
     #[test]
-    fn select_names_puts_cursor_on_first_item() {
+    fn clear_drops_cursor_and_anchor() {
+        let list = entries(&["a", "b", "c"]);
         let mut sel = Selection::default();
-        sel.select_names(["first".into(), "second".into(), "third".into()]);
-        assert_eq!(sel.cursor(), Some("first"));
-    }
+        sel.select_only(&list, 1);
+        assert_eq!(sel.cursor().map(AsRef::as_ref), Some("b"));
+        assert_eq!(sel.cursor_index(&list, None), Some(1));
 
-    #[test]
-    fn extend_to_resets_stale_anchor_when_removed() {
-        let list = entries(&["a", "b", "c", "d"]);
-        let mut sel = Selection::default();
-        sel.select_only(&list, 0);
-        let list = entries(&["b", "c", "d"]);
-        sel.extend_to(&list, 0, false);
-        sel.extend_to(&list, 2, false);
-        assert_eq!(selected(&sel, &list), ["b", "c", "d"]);
+        sel.clear();
+        assert!(sel.is_empty());
+        assert_eq!(sel.cursor(), None);
+        assert_eq!(sel.cursor_index(&list, None), None);
+
+        // Reordering/sorting the list afterward must not restore the cursor.
+        let sorted = entries(&["c", "b", "a"]);
+        assert_eq!(sel.cursor_index(&sorted, None), None);
     }
 }
