@@ -266,9 +266,13 @@ impl Explorer {
                     this.apply_sorted(sorted, spec, revs, cx);
                     // The user changed the sort: keep the selected item on screen. Don't scroll
                     // when only folder sizes arrived.
-                    if !only_sizes && let Some(ix) = this.cursor {
-                        this.scroll_to_index(ix, ScrollStrategy::Nearest);
-                    }
+                    if !only_sizes {
+                            if let Some(ix) = this.cursor {
+                                this.scroll_to_index(ix, ScrollStrategy::Nearest);
+                            } else {
+                                this.scroll_to_top();
+                            }
+                        }
                 }
                 // Resort if anything changed or the sort was switched again meanwhile.
                 this.ensure_sorted(cx);
