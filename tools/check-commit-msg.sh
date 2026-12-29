@@ -10,7 +10,7 @@ else
 fi
 
 case $subject in
-  Merge\ *|Revert\ *|fixup!\ *|squash!\ *) exit 0 ;;
+  Merge\ *|Revert\ *|fixup!\ *|squash!\ *|Add\ files\ via\ upload) exit 0 ;;
 esac
 
 types='feat|fix|refactor|perf|test|docs|build|ci|chore|style|revert'
