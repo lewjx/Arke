@@ -678,10 +678,11 @@ impl Explorer {
         } else if !self.query.is_empty() || self.search.mode {
             self.reset_filter(cx);
             self.resolve_cursor();
+        } else if !self.selection.is_empty() {
+            self.selection.clear();
         } else {
-             self.selection.clear();
             self.cursor = None;
-                }
+            }
         
         cx.notify();
     }
