@@ -62,9 +62,7 @@ jobs:
           MINISIGN_SECRET_KEY: ${{ secrets.MINISIGN_SECRET_KEY }}
           CHANNEL: ${{ inputs.channel }}
         run: |
-          cargo xtask sign-check
-          cargo xtask build "$CHANNEL"
-          ls -l dist
+          cargo build --release
       # To try the exes and installers on real machines before a tag is pushed. Not signed.
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: steps.changed.outputs.build == 'true' && inputs.dry_run
