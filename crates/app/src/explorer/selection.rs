@@ -679,7 +679,9 @@ impl Explorer {
             self.reset_filter(cx);
             self.resolve_cursor();
         } else {
-            self.selection.clear();
+             self.selection.clear();
+            self.cursor = None;
+                }
         }
         cx.notify();
     }
