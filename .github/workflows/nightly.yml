@@ -68,7 +68,7 @@ jobs:
         if: steps.changed.outputs.build == 'true' && inputs.dry_run
         with:
           name: dist
-          path: dist/*.exe
+          path: target/release/arke.exe
           if-no-files-found: error
           retention-days: 3
       - name: publish
