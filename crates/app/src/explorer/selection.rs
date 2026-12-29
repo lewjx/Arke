@@ -682,7 +682,7 @@ impl Explorer {
              self.selection.clear();
             self.cursor = None;
                 }
-        }
+        
         cx.notify();
     }
 
